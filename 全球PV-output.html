@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Global Solar Power Tracker</title>
+    <!-- Tailwind CSS For Styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Leaflet CSS For Map -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <!-- Leaflet JS For Map Interactions -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <!-- SheetJS For Reading Excel and CSV Files -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <!-- html2canvas For Capturing High-Res Map Images -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    
+    <style>
+        body, html { margin: 0; padding: 0; height: 100%; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        #map { height: 100%; width: 100%; z-index: 1; }
+        
+        /* Drag And Drop Zone Styles */
+        .drop-zone { 
+            border: 2px dashed #9CA3AF; 
+            transition: all 0.3s ease; 
+        }
+        .drop-zone.dragover { 
+            background-color: #EFF6FF; 
+            border-color: #3B82F6; 
+        }
+        
+        /* Map Popup Customization */
+        .leaflet-popup-content-wrapper {
+            border-radius: 0.5rem;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+        .popup-content { font-size: 0.875rem; line-height: 1.5rem; color: #374151; min-width: 200px; }
+        .popup-content h3 { font-size: 1rem; font-weight: 700; color: #111827; margin-bottom: 0.5rem; border-bottom: 1px solid #E5E7EB; padding-bottom: 0.25rem; }
+        .popup-content b { color: #4B5563; font-weight: 600; }
+        
+        /* Loading Overlay */
+        #loader { display: none; }
+        #loader.active { display: flex; }
+    </style>
+</head>
+<body class="flex h-screen bg-gray-100 overflow-hidden text-gray-800">
+
+    <!-- Sidebar Panel -->
+    <div class="w-80 bg-white shadow-xl z-10 flex flex-col h-full absolute left-0 top-0">
+        <div class="p-5 border-b border-gray-200 bg-slate-800 text-white">
+            <h1 class="text-xl font-bold tracking-wide">Solar Power Tracker</h1>
+            <p class="text-xs text-slate-300 mt-1">Interactive Global Dashboard</p>
+        </div>
+
+        <div class="p-5 flex-grow overflow-y-auto">
+            <h2 class="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-3">Upload Data</h2>
+            
+            <!-- Drag And Drop Area -->
+            <div id="drop-zone" class="drop-zone rounded-lg p-6 text-center cursor-pointer flex flex-col items-center justify-center bg-gray-50 hover:bg-gray-100">
+                <svg class="w-10 h-10 text-gray-400 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
+                </svg>
+                <p class="text-sm font-medium text-gray-600">Drag And Drop File Here</p>
+                <p class="text-xs text-gray-400 mt-1">Supports .xlsx And .csv</p>
+                <input type="file" id="file-input" class="hidden" accept=".csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel" />
+            </div>
+
+            <!-- Status Message -->
+            <div id="status-message" class="mt-4 text-sm text-blue-600 font-medium hidden">
+                Processing Data...
+            </div>
+
+            <!-- Map Export Section -->
+            <div class="mt-6 hidden" id="export-container">
+                <button id="export-btn" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 px-4 rounded-lg shadow transition duration-200 flex items-center justify-center gap-2 cursor-pointer">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+                    </svg>
+                    Output High-Res Map (JPG)
+                </button>
+            </div>
+
+            <!-- Legend Section -->
+            <div class="mt-8">
+                <h2 class="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-3">Status Legend</h2>
+                <div class="space-y-2 text-sm">
+                    <div class="flex items-center"><span class="w-4 h-4 rounded-full bg-green-500 mr-3 shadow-sm border border-green-600"></span> Operating</div>
+                    <div class="flex items-center"><span class="w-4 h-4 rounded-full bg-yellow-400 mr-3 shadow-sm border border-yellow-500"></span> Construction</div>
+                    <div class="flex items-center"><span class="w-4 h-4 rounded-full bg-orange-400 mr-3 shadow-sm border border-orange-500"></span> Pre-Construction</div>
+                    <div class="flex items-center"><span class="w-4 h-4 rounded-full bg-blue-500 mr-3 shadow-sm border border-blue-600"></span> Announced / Development</div>
+                    <div class="flex items-center"><span class="w-4 h-4 rounded-full bg-red-500 mr-3 shadow-sm border border-red-600"></span> Cancelled / Shelved / Retired</div>
+                    <div class="flex items-center"><span class="w-4 h-4 rounded-full bg-gray-400 mr-3 shadow-sm border border-gray-500"></span> Unknown Status</div>
+                </div>
+            </div>
+
+            <!-- Statistics -->
+            <div class="mt-8 border-t border-gray-200 pt-5 hidden" id="stats-container">
+                <h2 class="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-3">Map Statistics</h2>
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="bg-gray-50 p-3 rounded-lg border border-gray-100">
+                        <p class="text-xs text-gray-500 mb-1">Total Facilities</p>
+                        <p class="text-lg font-bold text-gray-800" id="stat-count">0</p>
+                    </div>
+                    <div class="bg-gray-50 p-3 rounded-lg border border-gray-100">
+                        <p class="text-xs text-gray-500 mb-1">Total Capacity</p>
+                        <p class="text-lg font-bold text-gray-800"><span id="stat-capacity">0</span> <span class="text-xs font-normal text-gray-500">MW</span></p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Map Area -->
+    <div class="flex-grow relative ml-80">
+        <div id="map"></div>
+        
+        <!-- Loading Overlay for Map -->
+        <div id="loader" class="absolute inset-0 bg-black/60 z-[1000] items-center justify-center flex-col">
+            <div class="animate-spin rounded-full h-12 w-12 border-4 border-blue-500 border-t-transparent mb-4"></div>
+            <p id="loader-text" class="text-lg font-semibold text-white">Rendering Data On Map...</p>
+        </div>
+    </div>
+
+    <script>
+        // --- Map Initialization ---
+        // Using preferCanvas for better performance with thousands of points
+        const map = L.map('map', { preferCanvas: true, zoomControl: false }).setView([20, 0], 2);
+        
+        // Move zoom control to top right so it doesn't hide behind sidebar
+        L.control.zoom({ position: 'topright' }).addTo(map);
+
+        // Esri World Imagery Tile Layer with crossOrigin enabled for image capture
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+            attribution: 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community',
+            maxZoom: 18,
+            crossOrigin: true
+        }).addTo(map);
+
+        let dataLayer = L.layerGroup().addTo(map);
+
+        // --- Helper Functions ---
+        
+        // Determine color based on Status
+        function getColorByStatus(status) {
+            if (!status) return '#9CA3AF'; // Gray for null
+            const s = status.toLowerCase();
+            
+            if (s.includes('operating')) return '#22C55E'; // Green
+            if (s.includes('pre-construction')) return '#FB923C'; // Orange
+            if (s.includes('construction')) return '#FACC15'; // Yellow
+            if (s.includes('announced') || s.includes('development')) return '#3B82F6'; // Blue
+            if (s.includes('cancelled') || s.includes('shelved') || s.includes('retired')) return '#EF4444'; // Red
+            
+            return '#9CA3AF'; // Gray for unknown
+        }
+
+        // Calculate radius based on Capacity (MW)
+        function getRadiusByCapacity(capacity) {
+            const cap = parseFloat(capacity);
+            if (isNaN(cap) || cap <= 0) return 2.5; // Default minimal size
+            
+            let radius = Math.sqrt(cap) * 0.35; 
+            return Math.max(2.5, Math.min(radius, 20)); 
+        }
+
+        // Format numbers with commas
+        function formatNumber(num) {
+            return num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+        }
+
+        // --- Data Processing ---
+        
+        function processData(jsonData) {
+            // Show loader
+            document.getElementById('loader-text').innerText = "Rendering Data On Map...";
+            document.getElementById('loader').classList.add('active');
+            
+            // Use setTimeout to allow UI to update and show loader before heavy processing
+            setTimeout(() => {
+                dataLayer.clearLayers();
+                
+                let validPointsCount = 0;
+                let totalCapacity = 0;
+
+                // Create an array to hold all markers to compute bounds later
+                const markers = [];
+
+                jsonData.forEach(row => {
+                    // Normalize keys by trimming spaces to avoid matching issues
+                    const normalizedRow = {};
+                    for (let key in row) {
+                        normalizedRow[key.trim()] = row[key];
+                    }
+
+                    const lat = parseFloat(normalizedRow['Latitude']);
+                    const lng = parseFloat(normalizedRow['Longitude']);
+                    const capacity = parseFloat(normalizedRow['Capacity (MW)']) || 0;
+                    const status = normalizedRow['Status'] || 'Unknown';
+                    const projectName = normalizedRow['Project Name'] || 'Unnamed Project';
+                    const country = normalizedRow['Country/Area'] || 'Unknown';
+                    const operator = normalizedRow['Operator'] || 'Unknown';
+                    const startYear = normalizedRow['Start year'] || 'N/A';
+
+                    if (!isNaN(lat) && !isNaN(lng)) {
+                        validPointsCount++;
+                        totalCapacity += capacity;
+
+                        const color = getColorByStatus(status);
+                        const radius = getRadiusByCapacity(capacity);
+
+                        const marker = L.circleMarker([lat, lng], {
+                            radius: radius,
+                            fillColor: color,
+                            color: '#ffffff', // White stroke
+                            weight: 1.2,
+                            opacity: 0.9,
+                            fillOpacity: 0.8
+                        });
+
+                        // Create Popup Content
+                        const popupContent = `
+                            <div class="popup-content">
+                                <h3>${projectName}</h3>
+                                <div><b>Country / Area:</b> ${country}</div>
+                                <div><b>Capacity:</b> ${capacity > 0 ? capacity + ' MW' : 'Unknown'}</div>
+                                <div><b>Status:</b> <span style="color:${color}; font-weight:bold;">${status.charAt(0).toUpperCase() + status.slice(1)}</span></div>
+                                <div><b>Operator:</b> ${operator}</div>
+                                <div><b>Start Year:</b> ${startYear}</div>
+                            </div>
+                        `;
+
+                        marker.bindPopup(popupContent);
+                        markers.push(marker);
+                        dataLayer.addLayer(marker);
+                    }
+                });
+
+                // Update Statistics UI
+                document.getElementById('stats-container').classList.remove('hidden');
+                document.getElementById('stat-count').innerText = formatNumber(validPointsCount);
+                document.getElementById('stat-capacity').innerText = formatNumber(Math.round(totalCapacity));
+
+                // Display Output JPG Button
+                document.getElementById('export-container').classList.remove('hidden');
+
+                // Auto adjust map bounds if we have points
+                if (markers.length > 0) {
+                    const group = new L.featureGroup(markers);
+                    map.fitBounds(group.getBounds(), { padding: [50, 50], maxZoom: 8 });
+                }
+
+                // Hide loaders and update status
+                document.getElementById('loader').classList.remove('active');
+                const statusMsg = document.getElementById('status-message');
+                statusMsg.innerText = `Successfully Loaded ${formatNumber(validPointsCount)} Facilities.`;
+                statusMsg.classList.remove('text-blue-600');
+                statusMsg.classList.add('text-green-600', 'block');
+                statusMsg.classList.remove('hidden');
+
+            }, 100);
+        }
+
+        // --- High-Res JPG Export Function ---
+        
+        document.getElementById('export-btn').addEventListener('click', () => {
+            const mapContainer = document.getElementById('map');
+            const loader = document.getElementById('loader');
+            const loaderText = document.getElementById('loader-text');
+
+            loaderText.innerText = "Generating High-Res JPG Map...";
+            loader.classList.add('active');
+
+            // Temporarily hide Leaflet controls (zoom, attribution) for a clean map capture
+            const controls = mapContainer.querySelectorAll('.leaflet-control-container');
+            controls.forEach(control => control.style.display = 'none');
+
+            setTimeout(() => {
+                html2canvas(mapContainer, {
+                    useCORS: true,
+                    allowTaint: false,
+                    scale: 2, // High resolution (2x scale rendering)
+                    backgroundColor: '#1a1a1a'
+                }).then(canvas => {
+                    // Restore Leaflet controls
+                    controls.forEach(control => control.style.display = '');
+
+                    // Create download link for JPG
+                    const imageURL = canvas.toDataURL('image/jpeg', 0.95);
+                    const link = document.createElement('a');
+                    link.download = `Solar_Power_Map_${new Date().toISOString().slice(0, 10)}.jpg`;
+                    link.href = imageURL;
+                    link.click();
+
+                    loader.classList.remove('active');
+                }).catch(err => {
+                    console.error("Error exporting map JPG:", err);
+                    controls.forEach(control => control.style.display = '');
+                    loader.classList.remove('active');
+                    alert("Exporting image failed. Please check browser permissions or try again.");
+                });
+            }, 300);
+        });
+
+        // --- Drag And Drop & File Input Logic ---
+
+        const dropZone = document.getElementById('drop-zone');
+        const fileInput = document.getElementById('file-input');
+        const statusMessage = document.getElementById('status-message');
+
+        // Click to upload
+        dropZone.addEventListener('click', () => fileInput.click());
+
+        // Handle file selection via input
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                handleFile(e.target.files[0]);
+            }
+        });
+
+        // Drag events
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('dragover');
+        });
+
+        dropZone.addEventListener('dragleave', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('dragover');
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('dragover');
+            
+            if (e.dataTransfer.files.length > 0) {
+                handleFile(e.dataTransfer.files[0]);
+            }
+        });
+
+        function handleFile(file) {
+            statusMessage.innerText = `Reading File: ${file.name}...`;
+            statusMessage.classList.remove('hidden', 'text-green-600', 'text-red-600');
+            statusMessage.classList.add('block', 'text-blue-600');
+
+            const reader = new FileReader();
+
+            reader.onload = function(e) {
+                try {
+                    statusMessage.innerText = "Parsing Spreadsheet Data...";
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, {type: 'array'});
+                    
+                    // Assume the first sheet is the one we want, or try to find 'Utility-Scale'
+                    let targetSheetName = workbook.SheetNames[0];
+                    workbook.SheetNames.forEach(name => {
+                        if (name.toLowerCase().includes('utility')) {
+                            targetSheetName = name;
+                        }
+                    });
+
+                    const firstSheet = workbook.Sheets[targetSheetName];
+                    const jsonData = XLSX.utils.sheet_to_json(firstSheet, { defval: "" });
+                    
+                    if (jsonData.length === 0) {
+                        throw new Error("No data found in the spreadsheet.");
+                    }
+
+                    processData(jsonData);
+
+                } catch (error) {
+                    console.error("Error processing file:", error);
+                    statusMessage.innerText = "Error: Invalid File Format Or Data.";
+                    statusMessage.classList.remove('text-blue-600');
+                    statusMessage.classList.add('text-red-600');
+                }
+            };
+
+            reader.onerror = function() {
+                statusMessage.innerText = "Error Reading File.";
+                statusMessage.classList.remove('text-blue-600');
+                statusMessage.classList.add('text-red-600');
+            };
+
+            reader.readAsArrayBuffer(file);
+        }
+    </script>
+</body>
+</html>

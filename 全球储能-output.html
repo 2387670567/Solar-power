@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Global Hydropower Tracker</title>
+    <!-- Tailwind CSS For Styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Leaflet CSS For Map -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <!-- Leaflet JS For Map Interactions -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    
+    <!-- SheetJS For Reading Excel and CSV Files -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+    <!-- html2canvas For Capturing Map Image in High Resolution -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    
+    <style>
+        body, html { margin: 0; padding: 0; height: 100%; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        #map { height: 100%; width: 100%; z-index: 1; }
+        
+        /* Drag And Drop Zone Styles */
+        .drop-zone { 
+            border: 2px dashed #9CA3AF; 
+            transition: all 0.3s ease; 
+        }
+        .drop-zone.dragover { 
+            background-color: #EFF6FF; 
+            border-color: #3B82F6; 
+        }
+        
+        /* Map Popup Customization */
+        .leaflet-popup-content-wrapper {
+            border-radius: 0.5rem;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.15), 0 4px 6px -2px rgba(0, 0, 0, 0.1);
+        }
+        .popup-content { font-size: 0.875rem; line-height: 1.5rem; color: #374151; min-width: 220px; }
+        .popup-content h3 { font-size: 1rem; font-weight: 700; color: #111827; margin-bottom: 0.5rem; border-bottom: 1px solid #E5E7EB; padding-bottom: 0.25rem; }
+        .popup-content b { color: #4B5563; font-weight: 600; }
+
+        /* Latitude/Longitude Indicator HUD */
+        .hud-coordinates {
+            background-color: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(4px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        /* Custom Button Transitions */
+        .btn-primary {
+            transition: all 0.2s ease-in-out;
+        }
+        .btn-primary:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(14, 165, 233, 0.3);
+        }
+
+        /* Loading Overlay */
+        #loader { display: none; }
+        #loader.active { display: flex; }
+    </style>
+</head>
+<body class="flex h-screen bg-gray-100 overflow-hidden text-gray-800">
+
+    <!-- Sidebar Panel -->
+    <div class="w-80 bg-white shadow-xl z-10 flex flex-col h-full absolute left-0 top-0 border-r border-gray-200">
+        <div class="p-5 border-b border-gray-200 bg-slate-900 text-white">
+            <h1 class="text-xl font-bold tracking-wide text-cyan-400 flex items-center gap-2">
+                <svg class="w-6 h-6 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+                Hydropower Tracker
+            </h1>
+            <p class="text-xs text-slate-300 mt-1">Interactive Global Dashboard</p>
+        </div>
+
+        <div class="p-5 flex-grow overflow-y-auto space-y-6">
+            <div>
+                <h2 class="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-3">Upload Data</h2>
+                
+                <!-- Drag And Drop Area -->
+                <div id="drop-zone" class="drop-zone rounded-lg p-5 text-center cursor-pointer flex flex-col items-center justify-center bg-gray-50 hover:bg-gray-100 border-2 border-dashed border-gray-300 transition-colors">
+                    <svg class="w-10 h-10 text-gray-400 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
+                    </svg>
+                    <p class="text-sm font-medium text-gray-700">Drag And Drop File Here</p>
+                    <p class="text-xs text-gray-400 mt-1">Supports Hydropower .xlsx / .csv</p>
+                    <input type="file" id="file-input" class="hidden" accept=".csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel" />
+                </div>
+
+                <!-- Status Message -->
+                <div id="status-message" class="mt-3 text-xs text-blue-600 font-medium hidden break-words p-2 bg-blue-50 rounded border border-blue-100">
+                    Processing Data...
+                </div>
+            </div>
+
+            <!-- Output / Export Actions Section -->
+            <div id="export-section" class="border-t border-gray-200 pt-5">
+                <h2 class="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-3">Export Map Image</h2>
+                <button id="output-btn" onclick="exportMapToJPG()" class="w-full btn-primary bg-cyan-600 hover:bg-cyan-500 text-white font-semibold py-2.5 px-4 rounded-lg shadow flex items-center justify-center gap-2 text-sm disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-cyan-600 disabled:shadow-none" disabled>
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+                    </svg>
+                    Export HD Map (JPG)
+                </button>
+                <p class="text-[11px] text-gray-400 mt-2 leading-relaxed">
+                    * Exports only the map & data markers as a high-res JPG image (sidebar is excluded).
+                </p>
+            </div>
+
+            <!-- Legend Section -->
+            <div class="border-t border-gray-200 pt-5">
+                <h2 class="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-3">Status Legend</h2>
+                <div class="space-y-2 text-sm">
+                    <div class="flex items-center"><span class="w-3.5 h-3.5 rounded-full bg-green-500 mr-3 shadow-sm border border-green-600"></span> Operating</div>
+                    <div class="flex items-center"><span class="w-3.5 h-3.5 rounded-full bg-yellow-400 mr-3 shadow-sm border border-yellow-500"></span> Construction</div>
+                    <div class="flex items-center"><span class="w-3.5 h-3.5 rounded-full bg-orange-400 mr-3 shadow-sm border border-orange-500"></span> Pre-Construction</div>
+                    <div class="flex items-center"><span class="w-3.5 h-3.5 rounded-full bg-blue-500 mr-3 shadow-sm border border-blue-600"></span> Announced / Proposed</div>
+                    <div class="flex items-center"><span class="w-3.5 h-3.5 rounded-full bg-red-500 mr-3 shadow-sm border border-red-600"></span> Cancelled / Shelved / Retired</div>
+                    <div class="flex items-center"><span class="w-3.5 h-3.5 rounded-full bg-gray-400 mr-3 shadow-sm border border-gray-500"></span> Unknown Status</div>
+                </div>
+            </div>
+
+            <!-- Statistics -->
+            <div class="border-t border-gray-200 pt-5 hidden" id="stats-container">
+                <h2 class="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-3">Global Statistics</h2>
+                <div class="grid grid-cols-2 gap-3">
+                    <div class="bg-slate-50 p-3 rounded-lg border border-slate-200">
+                        <p class="text-xs text-gray-500 mb-0.5">Total Stations</p>
+                        <p class="text-lg font-bold text-slate-800" id="stat-count">0</p>
+                    </div>
+                    <div class="bg-slate-50 p-3 rounded-lg border border-slate-200">
+                        <p class="text-xs text-gray-500 mb-0.5">Total Capacity</p>
+                        <p class="text-lg font-bold text-slate-800"><span id="stat-capacity">0</span> <span class="text-xs font-normal text-gray-500">MW</span></p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Map Area Container -->
+    <div class="flex-grow relative ml-80 h-full overflow-hidden" id="map-container">
+        <div id="map"></div>
+        
+        <!-- Interactive Coordinate Display HUD -->
+        <div class="absolute bottom-5 right-5 z-[500] hud-coordinates px-4 py-2 rounded-lg text-white font-mono text-sm shadow-lg pointer-events-none flex space-x-4">
+            <div>
+                <span class="text-slate-400">Lat:</span> <span id="hud-lat">20.0000</span>
+            </div>
+            <div>
+                <span class="text-slate-400">Lng:</span> <span id="hud-lng">0.0000</span>
+            </div>
+        </div>
+
+        <!-- Floating Quick Export Trigger -->
+        <div class="absolute top-5 right-5 z-[500]">
+            <button id="map-hud-export-btn" onclick="exportMapToJPG()" class="bg-slate-900/90 hover:bg-slate-900 text-white text-xs font-semibold px-3 py-2 rounded-md shadow-lg backdrop-blur border border-slate-700/50 flex items-center gap-2 opacity-0 pointer-events-none transition-all duration-300">
+                <svg class="w-3.5 h-3.5 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                Export HD JPG
+            </button>
+        </div>
+
+        <!-- Scale Control Area -->
+        <div id="scale-container" class="absolute bottom-5 left-5 z-[500] pointer-events-none"></div>
+        
+        <!-- Loading Overlay for Map -->
+        <div id="loader" class="absolute inset-0 bg-slate-950/70 z-[1000] flex items-center justify-center flex-col transition-all duration-300">
+            <div class="animate-spin rounded-full h-12 w-12 border-4 border-cyan-400 border-t-transparent mb-4"></div>
+            <p class="text-lg font-semibold text-white tracking-wide" id="loader-text">Rendering Global Hydropower Facilities...</p>
+        </div>
+    </div>
+
+    <script>
+        // --- Map Initialization ---
+        // Global view initialized to Lat 20, Lng 0
+        const map = L.map('map', { 
+            preferCanvas: true, 
+            zoomControl: false,
+            minZoom: 2,
+            maxZoom: 18
+        }).setView([20, 0], 2);
+        
+        // Move zoom control to top right for sidebar clearance
+        L.control.zoom({ position: 'topright' }).addTo(map);
+
+        // Add Leaflet Scale
+        const scaleControl = L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
+        const scaleDom = scaleControl.getContainer();
+        document.getElementById('scale-container').appendChild(scaleDom);
+
+        // 1. Esri World Imagery (Satellite Base Map with crossOrigin enabled for html2canvas export)
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+            attribution: 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community',
+            maxZoom: 18,
+            crossOrigin: true
+        }).addTo(map);
+
+        // 2. Esri World Boundaries and Places (Overlay Layer containing Country Borders and Names)
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
+            attribution: 'Labels &copy; Esri',
+            maxZoom: 18,
+            crossOrigin: true
+        }).addTo(map);
+
+        // Track Cursor Coordinates
+        map.on('mousemove', function(e) {
+            document.getElementById('hud-lat').innerText = e.latlng.lat.toFixed(4);
+            document.getElementById('hud-lng').innerText = e.latlng.lng.toFixed(4);
+        });
+
+        // Layer group to hold individual data markers
+        let dataLayer = L.layerGroup().addTo(map);
+
+        // --- Helper Functions ---
+        
+        // Determine color based on Status (specifically matching Hydropower Status nomenclature)
+        function getColorByStatus(status) {
+            if (!status) return '#9CA3AF'; // Gray for null
+            const s = status.toLowerCase();
+            
+            if (s.includes('operating')) return '#22C55E'; // Green
+            if (s.includes('pre-construction')) return '#FB923C'; // Orange
+            if (s.includes('construction')) return '#FACC15'; // Yellow
+            if (s.includes('announced') || s.includes('proposed') || s.includes('development')) return '#3B82F6'; // Blue
+            if (s.includes('cancelled') || s.includes('shelved') || s.includes('retired')) return '#EF4444'; // Red
+            
+            return '#9CA3AF'; // Gray for unknown
+        }
+
+        // Calculate radius for Individual Markers (Clean, small scale to prevent overlap)
+        function getRadiusByCapacity(capacity) {
+            const cap = parseFloat(capacity);
+            if (isNaN(cap) || cap <= 0) return 2; // Default size
+            
+            // Square-root scale to represent values smoothly
+            let radius = Math.sqrt(cap) * 0.12; 
+            
+            return Math.max(2, Math.min(radius, 12)); // Clamp between 2px and 12px
+        }
+
+        // Format numbers with commas
+        function formatNumber(num) {
+            return num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+        }
+
+        // --- Data Processing (Customized for Global Hydropower Tracker Dataset) ---
+        
+        function processData(jsonData) {
+            const loader = document.getElementById('loader');
+            const loaderText = document.getElementById('loader-text');
+            if (loaderText) loaderText.innerText = "Rendering Global Hydropower Facilities...";
+            loader.classList.add('active');
+            
+            setTimeout(() => {
+                dataLayer.clearLayers(); // Clear previous markers
+                
+                let validPointsCount = 0;
+                let totalCapacity = 0;
+                const markers = [];
+
+                jsonData.forEach(row => {
+                    // Normalize spreadsheet keys (trim leading/trailing spaces)
+                    const normalizedRow = {};
+                    for (let key in row) {
+                        normalizedRow[key.trim()] = row[key];
+                    }
+
+                    // Key resolution for Global Hydropower Tracker columns
+                    const country = normalizedRow['Country/Area 1'] || normalizedRow['Country/Area'] || normalizedRow['Country'] || 'Unknown';
+                    const lat = parseFloat(normalizedRow['Latitude']);
+                    const lng = parseFloat(normalizedRow['Longitude']);
+                    const capacity = parseFloat(normalizedRow['Capacity (MW)']) || parseFloat(normalizedRow['Country/Area 1 Capacity (MW)']) || 0;
+                    const status = normalizedRow['Status'] || 'Unknown';
+                    const projectName = normalizedRow['Project Name'] || normalizedRow['Name'] || 'Unnamed Hydropower Project';
+                    const operator = normalizedRow['Operator'] || 'Unknown';
+                    const startYear = normalizedRow['Start Year'] || normalizedRow['Start year'] || 'N/A';
+                    const techType = normalizedRow['Technology Type'] || 'N/A';
+                    const river = normalizedRow['River / Watercourse'] || 'N/A';
+
+                    if (!isNaN(lat) && !isNaN(lng)) {
+                        validPointsCount++;
+                        totalCapacity += capacity;
+
+                        const color = getColorByStatus(status);
+                        const radius = getRadiusByCapacity(capacity);
+
+                        // Create Individual Marker
+                        const marker = L.circleMarker([lat, lng], {
+                            radius: radius,
+                            fillColor: color,
+                            color: '#ffffff', // Clean white boundary border
+                            weight: 0.8,
+                            opacity: 0.9,
+                            fillOpacity: 0.85
+                        });
+
+                        // Create Informative Popup Custom HTML Layout
+                        const popupContent = `
+                            <div class="popup-content">
+                                <h3>${projectName}</h3>
+                                <div><b>Country / Area:</b> ${country}</div>
+                                <div><b>Capacity:</b> ${capacity > 0 ? formatNumber(Math.round(capacity)) + ' MW' : 'Unknown'}</div>
+                                <div><b>Status:</b> <span style="color:${color}; font-weight:bold;">${status.charAt(0).toUpperCase() + status.slice(1)}</span></div>
+                                <div><b>Tech Type:</b> ${techType}</div>
+                                <div><b>River / Watercourse:</b> ${river}</div>
+                                <div><b>Operator:</b> ${operator}</div>
+                                <div><b>Start Year:</b> ${startYear}</div>
+                            </div>
+                        `;
+
+                        marker.bindPopup(popupContent);
+                        markers.push(marker);
+                        dataLayer.addLayer(marker);
+                    }
+                });
+
+                const statusMsg = document.getElementById('status-message');
+                if (markers.length === 0) {
+                    statusMsg.innerText = "Error: No valid coordinates found in the dataset!";
+                    statusMsg.classList.remove('text-blue-600', 'text-green-600', 'bg-blue-50', 'bg-green-50');
+                    statusMsg.classList.add('text-red-600', 'bg-red-50', 'block');
+                    
+                    document.getElementById('output-btn').disabled = true;
+                    document.getElementById('map-hud-export-btn').classList.add('opacity-0', 'pointer-events-none');
+                } else {
+                    // Update Sidebar Statistics HUD
+                    document.getElementById('stats-container').classList.remove('hidden');
+                    document.getElementById('stat-count').innerText = formatNumber(validPointsCount);
+                    document.getElementById('stat-capacity').innerText = formatNumber(Math.round(totalCapacity));
+
+                    // Auto-pan and zoom viewport to wrap all loaded data points
+                    const group = new L.featureGroup(markers);
+                    map.fitBounds(group.getBounds(), { padding: [50, 50], maxZoom: 6 });
+
+                    // Enable Output HD Map Export Buttons
+                    document.getElementById('output-btn').disabled = false;
+                    const mapHudBtn = document.getElementById('map-hud-export-btn');
+                    mapHudBtn.classList.remove('opacity-0', 'pointer-events-none');
+                    mapHudBtn.classList.add('opacity-100');
+                }
+
+                // UI Loading Overlay and Success Notification Cleanup
+                loader.classList.remove('active');
+                if (markers.length > 0) {
+                    statusMsg.innerText = `Successfully loaded ${formatNumber(validPointsCount)} stations.`;
+                    statusMsg.classList.remove('text-blue-600', 'text-red-600', 'bg-blue-50', 'bg-red-50');
+                    statusMsg.classList.add('text-green-600', 'bg-green-50', 'block');
+                }
+
+            }, 100);
+        }
+
+        // --- High-Resolution Map Export Function (Excludes Left Sidebar) ---
+        async function exportMapToJPG() {
+            const outputBtn = document.getElementById('output-btn');
+            const mapHudBtn = document.getElementById('map-hud-export-btn');
+            const loader = document.getElementById('loader');
+            const loaderText = document.getElementById('loader-text');
+            const mapElement = document.getElementById('map');
+
+            if (outputBtn.disabled) return;
+
+            try {
+                // Show high-res generation loading state
+                if (loaderText) loaderText.innerText = "Generating High-Definition JPG Map...";
+                loader.classList.add('active');
+
+                // Temporarily hide Leaflet controls for clean photo export if needed
+                const zoomControl = document.querySelector('.leaflet-control-zoom');
+                if (zoomControl) zoomControl.style.display = 'none';
+
+                // Allow any pending tile renders to settle
+                await new Promise(resolve => setTimeout(resolve, 400));
+
+                // Capture only the `#map` element using html2canvas (Excluding sidebar)
+                const canvas = await html2canvas(mapElement, {
+                    useCORS: true,
+                    allowTaint: true,
+                    scale: 2, // 2x device pixel scale for crisp HD resolution
+                    logging: false,
+                    backgroundColor: '#1e293b'
+                });
+
+                // Restore hidden zoom controls
+                if (zoomControl) zoomControl.style.display = '';
+
+                // Convert canvas to JPG image blob
+                canvas.toBlob((blob) => {
+                    if (!blob) {
+                        throw new Error("Canvas blob creation failed");
+                    }
+                    const url = URL.createObjectURL(blob);
+                    const link = document.createElement('a');
+                    const timestamp = new Date().toISOString().slice(0, 10);
+                    
+                    link.download = `Hydropower_Map_${timestamp}.jpg`;
+                    link.href = url;
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                    URL.revokeObjectURL(url);
+                    
+                    loader.classList.remove('active');
+                    if (loaderText) loaderText.innerText = "Rendering Global Hydropower Facilities...";
+                }, 'image/jpeg', 0.95);
+
+            } catch (error) {
+                console.error("Export error:", error);
+                loader.classList.remove('active');
+                if (loaderText) loaderText.innerText = "Rendering Global Hydropower Facilities...";
+                
+                const statusMsg = document.getElementById('status-message');
+                statusMsg.innerText = "Failed to export map image. Please try again.";
+                statusMsg.classList.remove('text-green-600', 'bg-green-50');
+                statusMsg.classList.add('text-red-600', 'bg-red-50', 'block');
+            }
+        }
+
+        // --- Drag And Drop & File Input Logic ---
+
+        const dropZone = document.getElementById('drop-zone');
+        const fileInput = document.getElementById('file-input');
+        const statusMessage = document.getElementById('status-message');
+
+        dropZone.addEventListener('click', () => fileInput.click());
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) handleFile(e.target.files[0]);
+        });
+
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('dragover');
+        });
+
+        dropZone.addEventListener('dragleave', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('dragover');
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('dragover');
+            if (e.dataTransfer.files.length > 0) handleFile(e.dataTransfer.files[0]);
+        });
+
+        function handleFile(file) {
+            statusMessage.innerText = `Reading File: ${file.name}...`;
+            statusMessage.classList.remove('hidden', 'text-green-600', 'text-red-600', 'bg-green-50', 'bg-red-50');
+            statusMessage.classList.add('block', 'text-blue-600', 'bg-blue-50');
+
+            const reader = new FileReader();
+
+            reader.onload = function(e) {
+                try {
+                    statusMessage.innerText = "Parsing Spreadsheet Data...";
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, {type: 'array'});
+                    
+                    // Try to locate Sheet with Name 'Data' or use the first Sheet
+                    let targetSheetName = workbook.SheetNames[0];
+                    workbook.SheetNames.forEach(name => {
+                        if (name.toLowerCase().includes('data')) {
+                            targetSheetName = name;
+                        }
+                    });
+
+                    const firstSheet = workbook.Sheets[targetSheetName];
+                    const jsonData = XLSX.utils.sheet_to_json(firstSheet, { defval: "" });
+                    
+                    if (jsonData.length === 0) throw new Error("No data found.");
+
+                    processData(jsonData);
+
+                } catch (error) {
+                    console.error("Error processing file:", error);
+                    statusMessage.innerText = "Error: Invalid File Format Or Data.";
+                    statusMessage.classList.remove('text-blue-600', 'bg-blue-50');
+                    statusMessage.classList.add('text-red-600', 'bg-red-50');
+                }
+            };
+
+            reader.onerror = function() {
+                statusMessage.innerText = "Error Reading File.";
+                statusMessage.classList.remove('text-blue-600', 'bg-blue-50');
+                statusMessage.classList.add('text-red-600', 'bg-red-50');
+            };
+
+            reader.readAsArrayBuffer(file);
+        }
+    </script>
+</body>
+</html>
