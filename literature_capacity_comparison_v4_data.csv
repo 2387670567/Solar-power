@@ -1,0 +1,80 @@
+﻿Region,Technology,Series,Year,Capacity_GW
+Global,Solar PV,This study (NZE),2020,710.0
+Global,Solar PV,This study (NZE),2025,2538.0
+Global,Solar PV,This study (NZE),2030,5632.0
+Global,Solar PV,This study (NZE),2035,12499.0
+Global,Solar PV,This study (NZE),2040,17847.0
+Global,Solar PV,This study (NZE),2045,20783.0
+Global,Solar PV,This study (NZE),2050,24201.0
+Global,Wind,This study (NZE),2020,740.0
+Global,Wind,This study (NZE),2025,1282.0
+Global,Wind,This study (NZE),2030,2400.0
+Global,Wind,This study (NZE),2035,4494.0
+Global,Wind,This study (NZE),2040,6030.0
+Global,Wind,This study (NZE),2045,6946.0
+Global,Wind,This study (NZE),2050,8001.0
+Global,Battery Storage,This study (NZE),2020,15.0
+Global,Battery Storage,This study (NZE),2025,215.0
+Global,Battery Storage,This study (NZE),2030,788.0
+Global,Battery Storage,This study (NZE),2035,2885.0
+Global,Battery Storage,This study (NZE),2040,4120.0
+Global,Battery Storage,This study (NZE),2045,4853.0
+Global,Battery Storage,This study (NZE),2050,5716.0
+China,Solar PV,This study (NZE),2020,250.0
+China,Solar PV,This study (NZE),2025,727.0
+China,Solar PV,This study (NZE),2030,1794.0
+China,Solar PV,This study (NZE),2035,4424.0
+China,Solar PV,This study (NZE),2040,6421.0
+China,Solar PV,This study (NZE),2045,7717.0
+China,Solar PV,This study (NZE),2050,9275.0
+China,Wind,This study (NZE),2020,280.0
+China,Wind,This study (NZE),2025,580.0
+China,Wind,This study (NZE),2030,1026.0
+China,Wind,This study (NZE),2035,1816.0
+China,Wind,This study (NZE),2040,2076.0
+China,Wind,This study (NZE),2045,2274.0
+China,Wind,This study (NZE),2050,2491.0
+China,Battery Storage,This study (NZE),2020,3.0
+China,Battery Storage,This study (NZE),2025,41.0
+China,Battery Storage,This study (NZE),2030,156.0
+China,Battery Storage,This study (NZE),2035,600.0
+China,Battery Storage,This study (NZE),2040,1000.0
+China,Battery Storage,This study (NZE),2045,1225.0
+China,Battery Storage,This study (NZE),2050,1500.0
+Global,Solar PV,[1] Nat. Commun. 2019,2020,1168.0
+Global,Solar PV,[1] Nat. Commun. 2019,2030,6980.0
+Global,Solar PV,[1] Nat. Commun. 2019,2050,21959.0
+Global,Wind,[1] Nat. Commun. 2019,2020,747.0
+Global,Wind,[1] Nat. Commun. 2019,2030,3293.0
+Global,Wind,[1] Nat. Commun. 2019,2050,3154.0
+Global,Solar PV,[3] IRENA WETO 2023,2030,5400.0
+Global,Solar PV,[3] IRENA WETO 2023,2050,18200.0
+Global,Wind,[3] IRENA WETO 2023,2030,3500.0
+Global,Wind,[3] IRENA WETO 2023,2050,10300.0
+Global,Battery Storage,[3] IRENA WETO 2023,2020,17.0
+Global,Battery Storage,[3] IRENA WETO 2023,2030,359.0
+Global,Battery Storage,[3] IRENA WETO 2023,2050,4098.0
+Global,Solar PV,[4] IEA Renewables 2024,2024,2119.7
+Global,Solar PV,[4] IEA Renewables 2024,2025,2662.1
+Global,Solar PV,[4] IEA Renewables 2024,2026,3256.9
+Global,Solar PV,[4] IEA Renewables 2024,2027,3888.0
+Global,Solar PV,[4] IEA Renewables 2024,2028,4561.5
+Global,Solar PV,[4] IEA Renewables 2024,2029,5271.3
+Global,Solar PV,[4] IEA Renewables 2024,2030,6011.9
+Global,Wind,[4] IEA Renewables 2024,2024,2242.2
+Global,Wind,[4] IEA Renewables 2024,2025,2591.9
+Global,Wind,[4] IEA Renewables 2024,2026,2841.3
+Global,Wind,[4] IEA Renewables 2024,2027,3114.7
+Global,Wind,[4] IEA Renewables 2024,2028,3404.9
+Global,Wind,[4] IEA Renewables 2024,2029,3705.0
+Global,Wind,[4] IEA Renewables 2024,2030,4022.1
+Global,Battery Storage,[5] IRENA WETO 2023 PES,2020,17.0
+Global,Battery Storage,[5] IRENA WETO 2023 PES,2030,227.0
+Global,Battery Storage,[5] IRENA WETO 2023 PES,2050,1583.0
+China,Battery Storage,[6] Wang et al. 2023,2060,1300.0
+China,Solar PV,[2] Nat. Commun. 2022,2020,234.113
+China,Solar PV,[2] Nat. Commun. 2022,2030,1059.586
+China,Solar PV,[2] Nat. Commun. 2022,2050,4249.085
+China,Wind,[2] Nat. Commun. 2022,2020,245.0
+China,Wind,[2] Nat. Commun. 2022,2030,877.798
+China,Wind,[2] Nat. Commun. 2022,2050,2465.31
